@@ -18,7 +18,7 @@ class Player(BaseModel):
     pos: str
 
 
-def _key(text: str) -> str:
+def name_key(text: str) -> str:
     return " ".join(text.lower().split())
 
 
@@ -40,7 +40,7 @@ class Crosswalk:
                     raise ValueError(f"duplicate Lineup Card ID {lc_id}")
                 players[lc_id] = Player(lc_id=lc_id, name=row["name"].strip(), pos=row["pos"].strip())
                 for table, raw in ((vald, row["vald_external_id"].strip()),
-                                   (catapult, _key(row["catapult_name"]))):
+                                   (catapult, name_key(row["catapult_name"]))):
                     if raw in table:
                         raise ValueError(f"duplicate source identity '{raw}'")
                     table[raw] = lc_id
@@ -50,7 +50,7 @@ class Crosswalk:
         return self._vald.get(external_id.strip())
 
     def from_catapult(self, name: str) -> str | None:
-        return self._catapult.get(_key(name))
+        return self._catapult.get(name_key(name))
 
     def player(self, lc_id: str) -> Player:
         return self.players[lc_id]

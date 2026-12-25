@@ -458,3 +458,26 @@ test("roster order: biggest jump change first, up or down, then no jump by name"
     .sort(byJumpChange).map((x) => x.name);
   assert.deepEqual(order, ["Diaz", "Bell", "Cole", "Ford", "Ames", "Eads"]);
 });
+
+test("parseLineup matches names with accents and with Jr.", () => {
+  const roster = [{ id: "LC10", name: "Luis Peña", pos: "IF" }, { id: "LC11", name: "José Marte Jr.", pos: "OF" }];
+  const { ids, unmatched } = parseLineup("pena\nMarte", roster);
+  assert.deepEqual(ids, ["LC10", "LC11"]);
+  assert.deepEqual(unmatched, []);
+  assert.deepEqual(parseLineup("Peña", roster).ids, ["LC10"]);
+});
+
+test("an approval does not carry over to numbers the reviewer never saw", async () => {
+  const { reviewBasis, reviewForDay } = await import("../../web/js/logic.js");
+  const day = { team_shift: null, sources: { pulled_at: "a" }, players: [{ id: "LC01", status: "no_change", rsi: { z: -0.4 }, reasons: [] }] };
+  const review = { todayIds: ["LC01"], decisions: { LC01: { action: "remove", note: "x" } }, approvedAt: "2026-09-20T10:00:00Z", basis: reviewBasis(day) };
+  assert.equal(reviewForDay(review, day), review);
+  assert.equal(reviewForDay(review, { ...day, sources: { pulled_at: "b" } }), review);
+  const later = { ...day, players: [{ ...day.players[0], status: "check_in", rsi: { z: -2.4 } }] };
+  const out = reviewForDay(review, later);
+  assert.equal(out.approvedAt, null);
+  assert.deepEqual(out.decisions, {});
+  assert.deepEqual(out.todayIds, ["LC01"]);
+  const old = { ...review, basis: undefined };
+  assert.equal(reviewForDay(old, later), old);
+});

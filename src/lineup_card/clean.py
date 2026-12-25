@@ -9,6 +9,8 @@ can see it in the review step.
   Duplicates  Two Catapult rows for one player, day and period number count
             once (first kept). Two wellness forms for one player and day:
             the last one in file order is kept. Both are logged.
+  Overlap   A row already read from an earlier day's folder (two exports that
+            cover the same day) counts once. Logged with a count.
   Identity  Unmatched names or IDs are held out, never guessed.
   Missing   Missing stays missing. Nothing becomes zero.
 """
@@ -16,7 +18,7 @@ can see it in the review step.
 from __future__ import annotations
 
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 
 from pydantic import BaseModel, Field
@@ -24,7 +26,7 @@ from pydantic import BaseModel, Field
 from .adapters.catapult import CatapultPeriod
 from .adapters.vald import CmjTrial
 from .adapters.wellness import WellnessRow
-from .crosswalk import Crosswalk
+from .crosswalk import Crosswalk, name_key
 from .models import JUMP_HEIGHT, PITCHES, PLAYER_LOAD, THROWS, Reading
 
 OUTLIER_FRACTION = 0.10
@@ -50,6 +52,32 @@ class CleanLog(BaseModel):
         item = {"source": source, "raw": raw, "reason": "not in crosswalk"}
         if item not in self.held_out:
             self.held_out.append(item)
+
+
+class Overlap:
+    """Drops rows an earlier folder already gave. Repeats inside one file are left
+    for the duplicate rules below. The browser edition does the same (run.mjs)."""
+
+    def __init__(self) -> None:
+        self._seen: dict[str, set[tuple]] = defaultdict(set)
+
+    def _key(self, source: str, row) -> tuple:
+        if source == "vald":
+            return (row.external_id, row.day, row.trial, row.jump_height_cm, row.rsi_mod)
+        if source == "catapult":
+            return (name_key(row.player_name), row.day, row.period_number, row.period_name,
+                    row.player_load, row.throw_count, row.pitch_count)
+        return (row.athlete_id, row.day, row.score)
+
+    def new_rows(self, source: str, rows: list, log: CleanLog) -> list:
+        keys = [self._key(source, r) for r in rows]
+        fresh = [r for r, k in zip(rows, keys) if k not in self._seen[source]]
+        repeats = Counter(r.day for r, k in zip(rows, keys) if k in self._seen[source])
+        for day, n in repeats.items():
+            log.add("", day, source, "duplicate_row",
+                    f"{n} {source} row(s) appeared in two files; counted once")
+        self._seen[source].update(keys)
+        return fresh
 
 
 def _reading(cw: Crosswalk, lc_id: str, day: date, metric: str, value: float, source: str) -> Reading:

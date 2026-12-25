@@ -8,8 +8,9 @@ export const WORDS = {
 };
 export const FLAGGED = new Set(["check_in", "watch"]);
 
-const norm = (s) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-const lastName = (name) => norm(name).split(" ").pop();
+// Accents are dropped on both sides, so "Pena" and "Peña" are the same name.
+const norm = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+const lastName = (name) => norm(name).replace(/ (jr|sr|ii|iii|iv)$/, "").split(" ").pop();
 
 export function parseLineup(text, players) {
   const ids = [];
@@ -24,6 +25,23 @@ export function parseLineup(text, players) {
     else if (!hit) unmatched.push(raw);
   }
   return { ids, unmatched };
+}
+
+// A short fingerprint of what a reviewer looks at: every player's status, numbers and reasons,
+// and the team drop. The pull time is left out, so pulling the same numbers again changes nothing.
+export function reviewBasis(day) {
+  const seen = JSON.stringify([day.team_shift, day.players.map((p) => [p.id, p.status, p.magnitude, p.reasons, p.rsi, p.wellness, p.load, p.beyond_team])]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seen.length; i++) h = Math.imul(h ^ seen.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, "0");
+}
+
+// An approval covers the numbers the reviewer saw. When a later file changes them, the lineup is
+// kept and the decisions and the approval are not. Reviews saved before this check have no basis
+// and stay as they were.
+export function reviewForDay(review, day) {
+  if (!review.basis || review.basis === reviewBasis(day)) return review;
+  return { ...review, decisions: {}, approvedAt: null, outdated: true };
 }
 
 export function applyDecisions(players, decisions) {

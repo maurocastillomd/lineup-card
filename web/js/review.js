@@ -1,4 +1,4 @@
-import { FLAGGED, WORDS, disclaimer, parseLineup, reasonLines, signalLine, sourcesNote } from "./logic.js";
+import { FLAGGED, WORDS, disclaimer, parseLineup, reasonLines, reviewBasis, reviewForDay, signalLine, sourcesNote } from "./logic.js";
 import { emptyReview, hasSavedReview, loadReview, saveReview } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
@@ -8,9 +8,15 @@ const MEASURES = [["rsi_mod", "rsi", "RSI-mod", "m/s", 3], ["wellness_score", "w
 export async function init(src) {
   let day, review;
 
+  // Every save records which numbers the review was made on.
+  const save = () => saveReview(day.date, { ...review, basis: reviewBasis(day) }, src.scope);
+
   async function load(date) {
     day = await src.getDay(date);
-    review = hasSavedReview(date, src.scope) ? loadReview(date, src.scope) : emptyReview(src.reviewer);
+    review = hasSavedReview(date, src.scope) ? reviewForDay(loadReview(date, src.scope), day) : emptyReview(src.reviewer);
+    $("approve-msg").textContent = review.outdated
+      ? "The numbers for this day changed after it was reviewed. Decide on each flag and approve again." : "";
+    delete review.outdated;
     if (!hasSavedReview(date, src.scope)) {
       // The fictional sample comes with an example review: show how it was checked (its lineup and
       // decisions), not yet approved, so approving it makes it this reviewer's own.
@@ -87,7 +93,7 @@ export async function init(src) {
       ? { action: "change", status: row.querySelector("[data-status]").value, note }
       : { action: act, note };
     review.approvedAt = null;
-    saveReview(day.date, review, src.scope);
+    save();
     render();
   });
 
@@ -95,7 +101,7 @@ export async function init(src) {
     const { ids, unmatched } = parseLineup($("lineup").value, day.players);
     review.todayIds = ids;
     review.approvedAt = null;
-    saveReview(day.date, review, src.scope);
+    save();
     $("lineup-result").textContent = `${ids.length} players marked for today.` +
       (unmatched.length ? ` Not found: ${unmatched.join(", ")}.` : "");
   });
@@ -107,7 +113,7 @@ export async function init(src) {
     // The approval belongs to whoever clicked Approve, even on a review someone else started.
     review.reviewer = src.reviewer;
     review.approvedAt = new Date().toISOString();
-    if (!saveReview(day.date, review, src.scope)) {
+    if (!save()) {
       review.approvedAt = null;
       $("approve-msg").textContent = "Could not save this review in this browser.";
       return;
