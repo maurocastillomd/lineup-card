@@ -1,3 +1,4 @@
+import shutil
 from datetime import date
 from pathlib import Path
 
@@ -113,3 +114,16 @@ def test_day_carries_the_pull_status_when_present(copy_of_demo):
     assert day["sources"] == {"vald": "ok", "catapult": "failed",
                               "pulled_at": "2026-09-20T12:00:00+00:00"}
     assert "sources" not in run_day(copy_of_demo, date(2026, 9, 19))
+
+
+def test_an_export_that_repeats_yesterday_does_not_double_the_load(tmp_path):
+    data = tmp_path / "data"
+    shutil.copytree(DATA, data)
+    before = run_day(data, date(2026, 9, 20))
+    for name in ("catapult_openfield.csv", "vald_forcedecks_cmj.csv", "wellness.csv"):
+        old = (data / "inbox" / "2026-09-19" / name).read_text().splitlines()
+        today = data / "inbox" / "2026-09-20" / name
+        today.write_text("\n".join(today.read_text().splitlines() + old[1:]) + "\n")
+    after = run_day(data, date(2026, 9, 20))
+    assert [p["load"] for p in after["players"]] == [p["load"] for p in before["players"]]
+    assert after == before

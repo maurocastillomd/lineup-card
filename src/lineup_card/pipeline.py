@@ -13,7 +13,7 @@ from pathlib import Path
 from .adapters.catapult import read_catapult
 from .adapters.vald import read_vald
 from .adapters.wellness import read_wellness
-from .clean import CleanLog, clean_catapult, clean_cmj, clean_wellness
+from .clean import CleanLog, Overlap, clean_catapult, clean_cmj, clean_wellness
 from .crosswalk import Crosswalk
 from .day import CLUB, build_day
 
@@ -68,16 +68,18 @@ def run_day(data: Path, today: date) -> dict:
     cw = Crosswalk.load(data / "crosswalk.csv")
     log = CleanLog()
     readings = []
+    overlap = Overlap()
     for folder in sorted((data / "inbox").iterdir()):
         if not folder.is_dir() or folder.name > today.isoformat():
             continue
         is_today = folder.name == today.isoformat()
         day_log = log if is_today else CleanLog()
-        for name, read, clean in (("vald_forcedecks_cmj.csv", read_vald, clean_cmj),
-                                  ("catapult_openfield.csv", read_catapult, clean_catapult),
-                                  ("wellness.csv", read_wellness, clean_wellness)):
+        for source, name, read, clean in (
+                ("vald", "vald_forcedecks_cmj.csv", read_vald, clean_cmj),
+                ("catapult", "catapult_openfield.csv", read_catapult, clean_catapult),
+                ("wellness", "wellness.csv", read_wellness, clean_wellness)):
             path = folder / name
             if path.exists():
-                readings += clean(read(path), cw, day_log)
+                readings += clean(overlap.new_rows(source, read(path), day_log), cw, day_log)
     return build_day(readings, today, cw, log, _schedule(data, today), club=_club(data),
                      sources=_sources(data / "inbox" / today.isoformat()))

@@ -1,6 +1,6 @@
 import {
   ACTION, applyDecisions, disclaimer, groupCheckins, headline, plainChange, plainSummary, printLayout, reasonLines,
-  byJumpChange, rosterForm, rosterJump, rosterLabel, shortDate, sourcesNote, topLine, trendSvg,
+  byJumpChange, reviewForDay, rosterForm, rosterJump, rosterLabel, shortDate, sourcesNote, topLine, trendSvg,
 } from "./logic.js";
 import { hasSavedReview, loadReview } from "./store.js";
 
@@ -47,7 +47,7 @@ export async function init(src) {
   const index = await src.getIndex();
   const date = new URLSearchParams(location.search).get("date") ?? index.latest;
   const day = await src.getDay(date);
-  let review = loadReview(date, src.scope);
+  let review = reviewForDay(loadReview(date, src.scope), day);
   let example = false;
   if (!hasSavedReview(date, src.scope)) {
     // Only a visitor with nothing saved for this date sees the bundled example, labeled as such.
